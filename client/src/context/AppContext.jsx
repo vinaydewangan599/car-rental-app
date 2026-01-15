@@ -5,7 +5,7 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 
 // Configure axios defaults
-axios.defaults.baseURL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+axios.defaults.baseURL = import.meta.env.VITE_BASE_URL || "http://localhost:3000";
 axios.defaults.headers.common["Content-Type"] = "application/json";
 
 const AppContext = createContext();
