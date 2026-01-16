@@ -26,4 +26,9 @@ bookingRouter.patch('/cancel', protect, ensureUserRole, cancelBooking);
 bookingRouter.get('/owner', protect, ensureOwnerRole, getOwnerBookings);
 bookingRouter.patch('/status', protect, ensureOwnerRole, changeBookingStatus);
 
+// In bookingRoutes.js
+import { getNearbyCars } from '../controllers/bookingController.js';
+
+router.get('/nearby', getNearbyCars); // GET /api/bookings/nearby?latitude=28.7041&longitude=77.1025
+
 export default bookingRouter;
