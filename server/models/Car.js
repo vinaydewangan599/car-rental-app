@@ -64,24 +64,49 @@ const carSchema = new mongoose.Schema({
     required: [true, "Price per day is required"],
     min: [1, "Price must be at least 1"]
   },
+  
+  // 🔥 NEW: GeoJSON Location
   location: {
-    type: String, 
-    required: [true, "Location is required"],
+    type: {
+      type: String,
+      enum: ['Point'],
+      required: true,
+      default: 'Point'
+    },
+    coordinates: {
+      type: [Number], // [longitude, latitude]
+      required: [true, "Coordinates are required"],
+      validate: {
+        validator: function(coords) {
+          return coords.length === 2 && 
+                 coords[0] >= -180 && coords[0] <= 180 && // longitude
+                 coords[1] >= -90 && coords[1] <= 90;     // latitude
+        },
+        message: "Invalid coordinates format"
+      }
+    }
+  },
+  
+  // City name for display only
+  city: {
+    type: String,
+    required: [true, "City is required"],
     trim: true,
     index: true
   },
+  
   description: {
     type: String, 
     required: [true, "Description is required"],
     minlength: [20, "Description must be at least 20 characters"],
     maxlength: [1000, "Description cannot exceed 1000 characters"]
   },
-  isAvailable: {  // Fixed typo: was isAvaliable
+  isAvailable: {
     type: Boolean, 
     default: true,
     index: true
   },
-  isDeleted: {  // Soft delete instead of removing owner
+  isDeleted: {
     type: Boolean,
     default: false
   }
@@ -89,19 +114,15 @@ const carSchema = new mongoose.Schema({
   timestamps: true
 });
 
-// Compound indexes for common queries
-carSchema.index({ location: 1, isAvailable: 1 });
+// 🔥 CRITICAL: 2dsphere index for geospatial queries
+carSchema.index({ location: "2dsphere" });
+
+// Compound indexes
+carSchema.index({ city: 1, isAvailable: 1 });
 carSchema.index({ owner: 1, isDeleted: 1 });
+carSchema.index({ isAvailable: 1, isDeleted: 1 });
 
-// Virtual for booking count
-carSchema.virtual('bookingCount', {
-  ref: 'Booking',
-  localField: '_id',
-  foreignField: 'car',
-  count: true
-});
-
-// Method to safely delete car (soft delete)
+// Soft delete method
 carSchema.methods.softDelete = function() {
   this.isDeleted = true;
   this.isAvailable = false;
