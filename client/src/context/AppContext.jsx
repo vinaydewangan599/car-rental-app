@@ -1,10 +1,9 @@
-
 import { createContext, useContext, useState, useEffect } from "react";
 import { toast } from "react-hot-toast";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import { getCurrentLocation } from "../utils/locationUtils";
 
-// Configure axios defaults
 axios.defaults.baseURL = import.meta.env.VITE_BASE_URL || "http://localhost:3000";
 axios.defaults.headers.common["Content-Type"] = "application/json";
 
@@ -22,18 +21,20 @@ export const AppProvider = ({ children }) => {
   const [returnDate, setReturnDate] = useState("");
   const [cars, setCars] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  
+  // 🔥 NEW: Location state
+  const [currentLocation, setCurrentLocation] = useState(null);
+  const [locationPermission, setLocationPermission] = useState(null); // 'granted', 'denied', null
 
-  // Axios interceptor for handling 401 errors globally
+  // Axios interceptor
   useEffect(() => {
     const interceptor = axios.interceptors.response.use(
       (response) => response,
       (error) => {
         if (error.response?.status === 401) {
-          // Token expired or invalid
           handleLogout();
           toast.error("Session expired. Please login again.");
         } else if (error.response?.status === 403) {
-          // Forbidden - wrong role trying to access resource
           toast.error("Access denied. You don't have permission.");
         }
         return Promise.reject(error);
@@ -45,7 +46,24 @@ export const AppProvider = ({ children }) => {
     };
   }, [navigate]);
 
-  // Fetch logged-in user data
+  // 🔥 NEW: Request current location on mount
+  useEffect(() => {
+    const requestLocation = async () => {
+      try {
+        const location = await getCurrentLocation();
+        setCurrentLocation(location);
+        setLocationPermission('granted');
+        console.log("✅ Location obtained:", location);
+      } catch (error) {
+        console.log("❌ Location denied or unavailable");
+        setLocationPermission('denied');
+      }
+    };
+
+    requestLocation();
+  }, []);
+
+  // Fetch user
   const fetchUser = async () => {
     try {
       const { data } = await axios.get("/api/users/data");
@@ -63,7 +81,7 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Get token from localStorage on mount
+  // Get token from localStorage
   useEffect(() => {
     const storedToken = localStorage.getItem("token");
     if (storedToken) {
@@ -81,27 +99,42 @@ export const AppProvider = ({ children }) => {
     }
   }, [token]);
 
-  // Fetch all available cars (for users)
+  // 🔥 UPDATED: Fetch cars (nearby or default)
   const fetchCars = async () => {
     try {
-      const { data } = await axios.get("/api/users/cars");
+      let endpoint = "/api/users/cars";
+      let params = {};
+
+      // If user has current location, fetch nearby cars (30km radius)
+      if (currentLocation && locationPermission === 'granted') {
+        endpoint = "/api/bookings/nearby";
+        params = {
+          latitude: currentLocation.latitude,
+          longitude: currentLocation.longitude,
+          maxDistance: 30
+        };
+      }
+
+      const { data } = await axios.get(endpoint, { params });
+      
       if (data.success) {
-        setCars(data.cars);
+        setCars(data.cars || data.cars);
       } else {
         toast.error(data.message);
       }
     } catch (error) {
       console.error("Fetch cars error:", error);
-      // Don't show error toast for public car fetching
     }
   };
 
-  // Fetch cars when component mounts (for public viewing)
+  // Fetch cars when location is determined
   useEffect(() => {
-    fetchCars();
-  }, []);
+    if (locationPermission !== null) {
+      fetchCars();
+    }
+  }, [locationPermission, currentLocation]);
 
-  // Handle logout
+  // Logout
   const handleLogout = () => {
     localStorage.removeItem("token");
     setToken(null);
@@ -110,14 +143,13 @@ export const AppProvider = ({ children }) => {
     delete axios.defaults.headers.common["Authorization"];
   };
 
-  // Logout with navigation
   const logout = () => {
     handleLogout();
     toast.success("Logged out successfully");
     navigate("/");
   };
 
-  // Handle successful login
+  // Login
   const handleLogin = (newToken, userData) => {
     setToken(newToken);
     setUser(userData);
@@ -125,7 +157,6 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem("token", newToken);
     axios.defaults.headers.common["Authorization"] = `Bearer ${newToken}`;
     
-    // Navigate based on role
     if (userData.role === "owner") {
       navigate("/owner");
     } else {
@@ -156,6 +187,11 @@ export const AppProvider = ({ children }) => {
     setPickupDate,
     returnDate,
     setReturnDate,
+    
+    // 🔥 NEW: Location data
+    currentLocation,
+    setCurrentLocation,
+    locationPermission,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
