@@ -4,79 +4,9 @@ import { assets } from '../../assets/assets';
 import { useAppContext } from '../../context/AppContext';
 import toast from 'react-hot-toast';
 import { Loader2 } from 'lucide-react';
-import usePlacesAutocomplete, { getGeocode, getLatLng } from 'use-places-autocomplete';
-import { LoadScript } from '@react-google-maps/api';
+import CityAutocomplete from '../../components/CityAutocomplete';
 
-const libraries = ['places'];
-
-const CityAutocomplete = ({ onSelectCity, selectedCity }) => {
-  const {
-    ready,
-    value,
-    suggestions: { status, data },
-    setValue,
-    clearSuggestions,
-  } = usePlacesAutocomplete({
-    requestOptions: {
-      componentRestrictions: { country: 'in' },
-      types: ['(cities)'],
-    },
-    debounce: 300,
-  });
-
-  const handleSelect = async (description) => {
-    setValue(description, false);
-    clearSuggestions();
-
-    try {
-      const results = await getGeocode({ address: description });
-      const { lat, lng } = await getLatLng(results[0]);
-
-      onSelectCity({
-        city: description,
-        latitude: lat,
-        longitude: lng,
-      });
-    } catch (error) {
-      console.error('Error getting coordinates:', error);
-      toast.error('Failed to get location coordinates');
-    }
-  };
-
-  return (
-    <div className="relative">
-      <input
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        disabled={!ready}
-        placeholder="Type city name (e.g., Mumbai, Delhi, Bangalore)"
-        className="px-3 py-2 w-full border border-borderColor rounded-md outline-none focus:border-primary transition-colors"
-      />
-
-      {status === 'OK' && data.length > 0 && (
-        <ul className="absolute z-50 w-full bg-white border border-borderColor rounded-lg mt-1 max-h-60 overflow-y-auto shadow-lg">
-          {data.map(({ place_id, description }) => (
-            <li
-              key={place_id}
-              onClick={() => handleSelect(description)}
-              className="px-4 py-2 hover:bg-gray-100 cursor-pointer text-sm"
-            >
-              {description}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {selectedCity && (
-        <p className="text-sm text-green-600 mt-1">
-          ✓ Selected: {selectedCity}
-        </p>
-      )}
-    </div>
-  );
-};
-
-const AddCarForm = () => {
+const AddCar = () => {
   const { axios, currency } = useAppContext();
   const [image, setImage] = useState(null);
   const [locationData, setLocationData] = useState(null);
@@ -89,6 +19,7 @@ const AddCarForm = () => {
     transmission: '',
     fuel_type: '',
     seating_capacity: '',
+    address: '', // 🔥 NEW: Full address field
     description: '',
   });
   const [isLoading, setIsLoading] = useState(false);
@@ -101,6 +32,11 @@ const AddCarForm = () => {
 
     if (!locationData) {
       toast.error('Please select a city');
+      return false;
+    }
+
+    if (!car.address.trim() || car.address.trim().length < 10) {
+      toast.error('Please enter a complete address (minimum 10 characters)');
       return false;
     }
 
@@ -195,6 +131,7 @@ const AddCarForm = () => {
           transmission: '',
           fuel_type: '',
           seating_capacity: '',
+          address: '',
           description: '',
         });
       } else {
@@ -382,7 +319,7 @@ const AddCarForm = () => {
           </div>
         </div>
 
-        {/* City Location with Autocomplete */}
+        {/* City Location with Geoapify Autocomplete */}
         <div className="flex flex-col w-full">
           <label className="font-medium">
             City <span className="text-red-500">*</span>
@@ -390,7 +327,33 @@ const AddCarForm = () => {
           <CityAutocomplete
             onSelectCity={setLocationData}
             selectedCity={locationData?.city}
+            placeholder="Type city name (e.g., Mumbai, Bhilai, Raipur)..."
+            disabled={isLoading}
           />
+          <p className="text-xs text-gray-400 mt-1">
+            Search and select your city to get precise location coordinates
+          </p>
+        </div>
+
+        {/* 🔥 NEW: Full Address Field */}
+        <div className="flex flex-col w-full">
+          <label className="font-medium">
+            Address <span className="text-red-500">*</span>
+          </label>
+          <textarea
+            rows={3}
+            placeholder="Enter complete pickup address (e.g., Shop No. 5, Civic Centre, Bhilai, Durg - 490006)"
+            required
+            minLength={10}
+            maxLength={200}
+            className="px-3 py-2 mt-1 border border-borderColor rounded-md outline-none focus:border-primary transition-colors resize-none"
+            value={car.address}
+            onChange={(e) => setCar({ ...car, address: e.target.value })}
+            disabled={isLoading}
+          ></textarea>
+          <p className="text-xs text-gray-400 mt-1">
+            {car.address.length}/200 characters • This address will be shown to users for car pickup
+          </p>
         </div>
 
         {/* Description */}
@@ -400,7 +363,7 @@ const AddCarForm = () => {
           </label>
           <textarea
             rows={5}
-            placeholder="Provide a detailed description of your car (minimum 20 characters)"
+            placeholder="Provide a detailed description of your car, including features, condition, and any special notes (minimum 20 characters)"
             required
             minLength={20}
             maxLength={1000}
@@ -433,17 +396,6 @@ const AddCarForm = () => {
         </button>
       </form>
     </div>
-  );
-};
-
-const AddCar = () => {
-  return (
-    <LoadScript
-      googleMapsApiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY}
-      libraries={libraries}
-    >
-      <AddCarForm />
-    </LoadScript>
   );
 };
 

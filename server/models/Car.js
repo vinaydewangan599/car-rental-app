@@ -65,7 +65,7 @@ const carSchema = new mongoose.Schema({
     min: [1, "Price must be at least 1"]
   },
   
-  // 🔥 NEW: GeoJSON Location
+  // 🔥 GeoJSON Location (for geo queries)
   location: {
     type: {
       type: String,
@@ -87,12 +87,21 @@ const carSchema = new mongoose.Schema({
     }
   },
   
-  // City name for display only
+  // City name (for display and search)
   city: {
     type: String,
     required: [true, "City is required"],
     trim: true,
     index: true
+  },
+  
+  // 🔥 NEW: Full address field
+  address: {
+    type: String,
+    required: [true, "Address is required"],
+    trim: true,
+    minlength: [10, "Address must be at least 10 characters"],
+    maxlength: [200, "Address cannot exceed 200 characters"]
   },
   
   description: {

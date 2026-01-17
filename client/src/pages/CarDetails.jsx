@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { assets } from '../assets/assets'
@@ -144,6 +143,19 @@ const CarDetails = () => {
         )
     }
 
+    // 🔥 FIX: Extract city from car object (handles both old and new format)
+    const getCarCity = () => {
+        if (car.city) {
+            return car.city; // New format with separate city field
+        }
+        // Old format fallback (if location is still a string)
+        if (typeof car.location === 'string') {
+            return car.location;
+        }
+        // If location is GeoJSON but no city field, return placeholder
+        return 'Location Available';
+    };
+
     return (
         <div className='px-6 md:px-16 lg:px-24 xl:px-32 mt-16 mb-12'>
             {/* Back Button */}
@@ -206,7 +218,7 @@ const CarDetails = () => {
                                 { icon: assets.users_icon, text: `${car.seating_capacity} Seats` },
                                 { icon: assets.fuel_icon, text: car.fuel_type },
                                 { icon: assets.car_icon, text: car.transmission },
-                                { icon: assets.location_icon, text: car.location }
+                                { icon: assets.location_icon, text: getCarCity() } // 🔥 FIXED
                             ].map(({ icon, text }, index) => (
                                 <motion.div
                                     initial={{ opacity: 0, y: 10 }}
@@ -220,6 +232,16 @@ const CarDetails = () => {
                                 </motion.div>
                             ))}
                         </div>
+                        {/* 🔥 NEW: Full Address Section */}
+                        {car.address && (
+                        <div className='mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200'>
+                            <h2 className='text-sm font-medium text-blue-900 mb-2 flex items-center gap-2'>
+                            <span>📍</span>
+                            Pickup Address
+                            </h2>
+                            <p className='text-sm text-blue-800'>{car.address}</p>
+                        </div>
+                        )}
 
                         {/* Description */}
                         <div>

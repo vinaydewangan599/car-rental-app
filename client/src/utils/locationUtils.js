@@ -29,7 +29,7 @@ export const calculateDistance = (lat1, lon1, lat2, lon2) => {
 export const getCurrentLocation = () => {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
-      reject(new Error("Geolocation not supported"));
+      reject(new Error("Geolocation not supported by your browser"));
       return;
     }
 
@@ -41,7 +41,19 @@ export const getCurrentLocation = () => {
         });
       },
       (error) => {
-        reject(error);
+        let errorMessage = "Failed to get location";
+        switch(error.code) {
+          case error.PERMISSION_DENIED:
+            errorMessage = "Location permission denied";
+            break;
+          case error.POSITION_UNAVAILABLE:
+            errorMessage = "Location information unavailable";
+            break;
+          case error.TIMEOUT:
+            errorMessage = "Location request timed out";
+            break;
+        }
+        reject(new Error(errorMessage));
       },
       {
         enableHighAccuracy: true,

@@ -23,10 +23,10 @@ export const calculateDistance = (point1, point2) => {
  * MongoDB $geoNear aggregation for nearby cars
  * @param {number} longitude
  * @param {number} latitude
- * @param {number} maxDistanceKm - Default 30km
+ * @param {number} maxDistanceKm - Default 100km (increased from 30km)
  * @returns {Array} Aggregation pipeline
  */
-export const getNearbyCarsPipeline = (longitude, latitude, maxDistanceKm = 30) => {
+export const getNearbyCarsPipeline = (longitude, latitude, maxDistanceKm = 100) => {
   return [
     {
       $geoNear: {
@@ -49,29 +49,39 @@ export const getNearbyCarsPipeline = (longitude, latitude, maxDistanceKm = 30) =
 };
 
 /**
- * Get city boundaries (approximate radius in km)
+ * Get city search radius (increased for better coverage)
  * @param {string} cityName
  * @returns {number} Radius in km
  */
 export const getCityRadius = (cityName) => {
-  const metroRadius = {
-    'Delhi': 50,
-    'Mumbai': 50,
-    'Bangalore': 40,
-    'Bengaluru': 40,
-    'Hyderabad': 40,
-    'Chennai': 40,
-    'Kolkata': 40,
-    'Pune': 35,
-    'Ahmedabad': 35,
-    'Gurgaon': 30,
-    'Noida': 30,
-    'Gurugram': 30,
-    'Navi Mumbai': 30,
-    'Thane': 30
-  };
+  if (!cityName) return 100; // Default large radius
 
-  return metroRadius[cityName] || 25; // Default 25km for other cities
+  const lowerCity = cityName.toLowerCase();
+
+  // 🔥 Metro cities - very large radius
+  const metroCities = [
+    'delhi', 'mumbai', 'bangalore', 'bengaluru', 'hyderabad', 
+    'chennai', 'kolkata', 'pune', 'ahmedabad'
+  ];
+
+  if (metroCities.some(city => lowerCity.includes(city))) {
+    return 100; // 100km for metros
+  }
+
+  // 🔥 Tier-2 cities - large radius
+  const tier2Cities = [
+    'jaipur', 'lucknow', 'kochi', 'indore', 'chandigarh', 'bhopal',
+    'visakhapatnam', 'nagpur', 'surat', 'vadodara', 'coimbatore',
+    'ludhiana', 'agra', 'nashik', 'faridabad', 'meerut', 'rajkot',
+    'gurgaon', 'gurugram', 'noida', 'ghaziabad', 'navi mumbai', 'thane'
+  ];
+
+  if (tier2Cities.some(city => lowerCity.includes(city))) {
+    return 75; // 75km for tier-2
+  }
+
+  // 🔥 Smaller cities/towns - medium radius
+  return 50; // 50km for smaller cities
 };
 
 /**

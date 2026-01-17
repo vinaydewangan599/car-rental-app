@@ -221,27 +221,27 @@ export const getUserData = async (req, res) => {
 };
 
 // Get All Available Cars (For Users Only)
-export const getCars = async (req, res) => {
+// Get all available cars (for /cars page without search)
+export const getAllCars = async (req, res) => {
   try {
-    const cars = await Car.find({ 
+    const cars = await Car.find({
       isAvailable: true,
-      isDeleted: false 
+      isDeleted: false,
     })
-    .populate('owner', 'name email')
-    .sort({ createdAt: -1 })
-    .lean();
+      .sort({ createdAt: -1 })
+      .lean();
 
-    res.status(200).json({ 
+    res.json({ 
       success: true, 
       cars,
       count: cars.length
     });
 
   } catch (error) {
-    console.error("Get cars error:", error);
+    console.error("Get all cars error:", error);
     res.status(500).json({ 
       success: false, 
-      message: "Server error while fetching cars" 
+      message: "Failed to fetch cars" 
     });
   }
 };

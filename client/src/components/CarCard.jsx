@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { assets } from '../assets/assets';
 import { useNavigate } from 'react-router-dom';
-import { calculateDistance, formatDistance } from '../utils/locationUtils';
+import { calculateDistance } from '../utils/locationUtils';
 
 const CarCard = ({ car, userLocation }) => {
   const currency = import.meta.env.VITE_CURRENCY;
@@ -10,8 +10,8 @@ const CarCard = ({ car, userLocation }) => {
   // Calculate distance if user location is available
   const distance = useMemo(() => {
     // If backend already provided distance
-    if (car.distance !== undefined) {
-      return car.distance;
+    if (car.distance !== undefined && car.distance !== null) {
+      return parseFloat(car.distance);
     }
 
     // Calculate distance if user location and car location are available
@@ -22,16 +22,23 @@ const CarCard = ({ car, userLocation }) => {
       car.location.coordinates.length === 2
     ) {
       const [carLng, carLat] = car.location.coordinates;
-      return calculateDistance(
+      const dist = calculateDistance(
         userLocation.latitude,
         userLocation.longitude,
         carLat,
         carLng
       );
+      return dist ? parseFloat(dist) : null;
     }
 
     return null;
   }, [car, userLocation]);
+
+  // Format distance to 1 decimal place
+  const formatDistance = (km) => {
+    if (!km || isNaN(km)) return null;
+    return km.toFixed(1);
+  };
 
   const handleClick = () => {
     navigate(`/car-details/${car._id}`);
@@ -51,21 +58,14 @@ const CarCard = ({ car, userLocation }) => {
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
 
-        {/* Availability Badge */}
+        {/* Availability Badge - Top Left */}
         {car.isAvailable && (
           <div className="absolute top-4 left-4 bg-primary/90 backdrop-blur-sm text-white text-xs px-2.5 py-1 rounded-full font-medium">
             ✓ Available Now
           </div>
         )}
 
-        {/* Distance Badge */}
-        {distance && (
-          <div className="absolute top-4 right-4 bg-green-600/90 backdrop-blur-sm text-white text-xs px-2.5 py-1 rounded-full font-medium">
-            📍 {formatDistance(distance)}
-          </div>
-        )}
-
-        {/* Price Badge */}
+        {/* Price Badge - Bottom Right */}
         <div className="absolute bottom-4 right-4 bg-black/80 backdrop-blur-sm text-white px-3 py-2 rounded-lg">
           <span className="font-semibold text-lg">
             {currency}
@@ -78,15 +78,21 @@ const CarCard = ({ car, userLocation }) => {
       {/* Car Details */}
       <div className="p-4 sm:p-5">
         {/* Title and Category */}
-        <div className="flex justify-between items-start mb-2">
-          <div>
-            <h3 className="text-lg font-medium text-gray-800 group-hover:text-primary transition-colors">
-              {car.brand} {car.model}
-            </h3>
-            <p className="text-gray-500 text-sm">
-              {car.category} &middot; {car.year}
+        <div className="mb-2">
+          <h3 className="text-lg font-medium text-gray-800 group-hover:text-primary transition-colors">
+            {car.brand} {car.model}
+          </h3>
+          <p className="text-gray-500 text-sm">
+            {car.category} &middot; {car.year}
+          </p>
+          
+          {/* 🔥 FIXED: Distance Below Title */}
+          {distance !== null && (
+            <p className="text-sm text-green-600 font-medium flex items-center gap-1 mt-1">
+              <span>📍</span>
+              <span>{formatDistance(distance)} km away</span>
             </p>
-          </div>
+          )}
         </div>
 
         {/* Specifications Grid */}
