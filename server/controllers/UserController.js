@@ -276,3 +276,84 @@ export const getCarDetails = async (req, res) => {
     });
   }
 };
+
+// 🔥 NEW: Google OAuth Login/Signup
+export const googleAuth = async (req, res) => {
+  try {
+    const { email, name, googleId, picture } = req.body;
+
+    // Validate
+    if (!email || !googleId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email and Google ID are required'
+      });
+    }
+
+    // Find user by email or googleId
+    let user = await User.findOne({
+      $or: [{ email: email.toLowerCase() }, { googleId }]
+    });
+
+    if (user) {
+      // ✅ Existing user
+      if (!user.googleId) {
+        user.googleId = googleId;
+        user.authProvider = 'google';
+      }
+      
+      if (!user.image && picture) {
+        user.image = picture;
+      }
+
+      user.lastLogin = new Date();
+      await user.save();
+
+      console.log('✅ Google login:', email);
+    } else {
+      // ✅ New user - create account
+      user = await User.create({
+        name: name.trim(),
+        email: email.toLowerCase(),
+        googleId: googleId,
+        authProvider: 'google',
+        image: picture || '',
+        role: 'user',
+        isActive: true
+      });
+
+      console.log('✅ Google signup:', email);
+    }
+
+    // Generate token
+    const token = generateToken(user._id.toString());
+
+    res.status(200).json({
+      success: true,
+      token,
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        image: user.image
+      },
+      message: 'Google authentication successful'
+    });
+
+  } catch (error) {
+    console.error('❌ Google auth error:', error);
+    
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Email already exists with different auth method'
+      });
+    }
+
+    res.status(500).json({
+      success: false,
+      message: 'Server error during Google authentication'
+    });
+  }
+};

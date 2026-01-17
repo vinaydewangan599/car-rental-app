@@ -1,5 +1,3 @@
-
-
 import mongoose from "mongoose";
 import bcrypt from "bcrypt";
 
@@ -21,9 +19,25 @@ const userSchema = new mongoose.Schema({
   },
   password: {
     type: String,
-    required: [true, "Password is required"],
+    // 🔥 Password not required for Google users
+    required: function() {
+      return !this.googleId;
+    },
     minlength: [8, "Password must be at least 8 characters"]
   },
+  
+  // 🔥 NEW: Google OAuth fields
+  googleId: {
+    type: String,
+    sparse: true, // Unique but allows null
+    unique: true
+  },
+  authProvider: {
+    type: String,
+    enum: ['local', 'google'],
+    default: 'local'
+  },
+  
   role: {
     type: String,
     enum: {
@@ -31,7 +45,7 @@ const userSchema = new mongoose.Schema({
       message: "Role must be either 'owner' or 'user'"
     },
     default: "user",
-    immutable: true  // CRITICAL: Role cannot be changed after creation
+    immutable: true
   },
   image: {
     type: String,
@@ -48,18 +62,21 @@ const userSchema = new mongoose.Schema({
   timestamps: true 
 });
 
-// Index for faster queries
+// Indexes
 userSchema.index({ email: 1 });
 userSchema.index({ role: 1 });
+userSchema.index({ googleId: 1 }, { sparse: true });
 
-// Method to compare password
+// Compare password method
 userSchema.methods.comparePassword = async function(candidatePassword) {
+  if (!this.password) return false; // Google users don't have password
   return await bcrypt.compare(candidatePassword, this.password);
 };
 
-// Pre-save hook to hash password
+// Hash password before save
 userSchema.pre('save', async function(next) {
-  if (!this.isModified('password')) {
+  // Skip if Google user or password not modified
+  if (this.authProvider === 'google' || !this.isModified('password')) {
     return next();
   }
   
@@ -72,7 +89,7 @@ userSchema.pre('save', async function(next) {
   }
 });
 
-// Method to get public profile (exclude sensitive data)
+// Get public profile
 userSchema.methods.getPublicProfile = function() {
   const userObject = this.toObject();
   delete userObject.password;
