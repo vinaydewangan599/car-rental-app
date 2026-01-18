@@ -17,6 +17,7 @@ import { Toaster } from 'react-hot-toast'
 import { useAppContext } from './context/AppContext'
 import { Loader2 } from 'lucide-react'
 
+
 // Protected Route Component for Users
 const ProtectedUserRoute = ({ children }) => {
   const { user, isLoading } = useAppContext()

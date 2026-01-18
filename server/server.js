@@ -1,16 +1,18 @@
-
-
-// ===== server.js (Updated) =====
 import express from "express";
 import "dotenv/config";
 import cors from "cors";
+import { createServer } from "http"; // 🔥 NEW
 import connectDB from "./configs/db.js";
 import userRouter from "./routes/userRoutes.js";
 import ownerRouter from "./routes/ownerRoutes.js";
 import bookingRouter from "./routes/bookingRoutes.js";
+import { initSocket } from "./configs/socket.js"; // 🔥 NEW
 
 // Initialize express app
 const app = express();
+
+// 🔥 Create HTTP server (needed for Socket.IO)
+const server = createServer(app);
 
 // Connect Database
 await connectDB();
@@ -64,9 +66,14 @@ app.use((err, req, res, next) => {
   });
 });
 
+// 🔥 Initialize Socket.IO
+initSocket(server);
+
 // Start server
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
+server.listen(PORT, () => {
   console.log(`🚀 Server is running on port ${PORT}`);
   console.log(`📅 Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`🔌 Socket.IO: Enabled`);
+  console.log(`📧 Email: ${process.env.EMAIL_USER ? '✅ Configured' : '❌ Not configured'}`);
 });

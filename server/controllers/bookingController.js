@@ -1,8 +1,14 @@
 import Booking from "../models/Booking.js";
 import Car from "../models/Car.js";
 import { getCityRadius, getNearbyCarsPipeline } from "../utils/geoUtils.js";
+import { emitToUser } from "../configs/socket.js"; // 🔥 NEW
+import { 
+  sendNewBookingEmail, 
+  sendBookingConfirmedEmail, 
+  sendBookingCancelledEmail 
+} from "../services/emailService.js"; // 🔥 NEW
 
-/* ================= HELPER ================= */
+/* ================= HELPERS ================= */
 const checkAvailability = async (carId, pickupDate, returnDate) => {
   const bookings = await Booking.find({
     car: carId,
@@ -19,7 +25,7 @@ const calculateDays = (pickupDate, returnDate) => {
   return Math.ceil((end - start) / (1000 * 60 * 60 * 24));
 };
 
-/* ================= CHECK AVAILABILITY (IMPROVED) ================= */
+/* ================= CHECK AVAILABILITY ================= */
 export const checkAvailabilityOfCar = async (req, res) => {
   try {
     const { city, latitude, longitude, pickupDate, returnDate } = req.body;
@@ -33,55 +39,37 @@ export const checkAvailabilityOfCar = async (req, res) => {
 
     let availableCars = [];
 
-    // 🔥 METHOD 1: Search by coordinates (BEST - most accurate)
     if (latitude && longitude) {
-      const radius = city ? getCityRadius(city) : 100; // Default 100km for broader search
-      
+      const radius = city ? getCityRadius(city) : 100;
       const carsWithDistance = await Car.aggregate(
         getNearbyCarsPipeline(longitude, latitude, radius)
       );
 
-      console.log(`Found ${carsWithDistance.length} cars within ${radius}km`);
-
-      // Check availability for each car
       for (const car of carsWithDistance) {
         const isFree = await checkAvailability(car._id, pickupDate, returnDate);
         if (isFree) {
-          availableCars.push({
-            ...car,
-            distance: car.distanceKm
-          });
+          availableCars.push({ ...car, distance: car.distanceKm });
         }
       }
-    }
-    // 🔥 METHOD 2: Search by city name (FUZZY MATCH for similar cities)
-    else if (city) {
-      // Create case-insensitive regex for flexible matching
+    } else if (city) {
       const cityRegex = new RegExp(city.trim(), 'i');
-      
       const cars = await Car.find({
-        city: cityRegex, // This will match "Bhilai" in "Bhilai, Durg, Chhattisgarh"
+        city: cityRegex,
         isAvailable: true,
         isDeleted: false,
       }).lean();
 
-      console.log(`Found ${cars.length} cars matching city: ${city}`);
-
       for (const car of cars) {
         const isFree = await checkAvailability(car._id, pickupDate, returnDate);
-        if (isFree) {
-          availableCars.push(car);
-        }
+        if (isFree) availableCars.push(car);
       }
-    }
-    else {
+    } else {
       return res.status(400).json({ 
         success: false, 
         message: "Please provide city or coordinates" 
       });
     }
 
-    // Sort by distance if available
     if (availableCars.length > 0 && availableCars[0].distance !== undefined) {
       availableCars.sort((a, b) => a.distance - b.distance);
     }
@@ -89,21 +77,16 @@ export const checkAvailabilityOfCar = async (req, res) => {
     res.json({ 
       success: true, 
       availableCars,
-      count: availableCars.length,
-      searchedCity: city,
-      searchRadius: latitude && longitude ? getCityRadius(city) : null
+      count: availableCars.length
     });
 
   } catch (error) {
     console.error("Availability check error:", error);
-    res.status(500).json({ 
-      success: false, 
-      message: error.message 
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-/* ================= GET NEARBY CARS (CURRENT LOCATION) ================= */
+/* ================= GET NEARBY CARS ================= */
 export const getNearbyCars = async (req, res) => {
   try {
     const { latitude, longitude, maxDistance = 30 } = req.query;
@@ -123,43 +106,11 @@ export const getNearbyCars = async (req, res) => {
       )
     );
 
-    res.json({ 
-      success: true, 
-      cars: nearbyCars,
-      count: nearbyCars.length
-    });
+    res.json({ success: true, cars: nearbyCars, count: nearbyCars.length });
 
   } catch (error) {
     console.error("Nearby cars error:", error);
-    res.status(500).json({ 
-      success: false, 
-      message: error.message 
-    });
-  }
-};
-
-/* ================= GET ALL CARS (FOR /CARS WITHOUT PARAMS) ================= */
-export const getAllCars = async (req, res) => {
-  try {
-    const cars = await Car.find({
-      isAvailable: true,
-      isDeleted: false,
-    })
-      .sort({ createdAt: -1 })
-      .lean();
-
-    res.json({ 
-      success: true, 
-      cars,
-      count: cars.length
-    });
-
-  } catch (error) {
-    console.error("Get all cars error:", error);
-    res.status(500).json({ 
-      success: false, 
-      message: error.message 
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
@@ -176,7 +127,7 @@ export const createBooking = async (req, res) => {
       });
     }
 
-    const carData = await Car.findOne({ _id: car, isDeleted: false });
+    const carData = await Car.findOne({ _id: car, isDeleted: false }).populate('owner', 'name email');
 
     if (!carData || !carData.isAvailable) {
       return res.status(400).json({ 
@@ -198,25 +149,44 @@ export const createBooking = async (req, res) => {
 
     const booking = await Booking.create({
       car,
-      owner: carData.owner,
+      owner: carData.owner._id,
       user: _id,
       pickupDate,
       returnDate,
       price,
     });
 
+    // Populate booking with details
+    const populatedBooking = await Booking.findById(booking._id)
+      .populate('car')
+      .populate('user', 'name email');
+
+    // 🔥 REAL-TIME: Notify owner
+    emitToUser(carData.owner._id.toString(), 'new-booking', {
+      booking: populatedBooking,
+      message: `New booking for ${carData.brand} ${carData.model}`
+    });
+
+    // 🔥 EMAIL: Send to owner
+    sendNewBookingEmail(carData.owner.email, {
+      ownerName: carData.owner.name,
+      userName: req.user.name,
+      userEmail: req.user.email,
+      carName: `${carData.brand} ${carData.model}`,
+      pickupDate,
+      returnDate,
+      price
+    }).catch(err => console.error('Email error:', err));
+
     res.status(201).json({ 
       success: true, 
       message: "Booking created successfully", 
-      booking 
+      booking: populatedBooking
     });
 
   } catch (error) {
     console.error("Create booking error:", error);
-    res.status(500).json({ 
-      success: false, 
-      message: error.message 
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
@@ -237,10 +207,7 @@ export const getUserBookings = async (req, res) => {
 export const getOwnerBookings = async (req, res) => {
   try {
     if (req.user.role !== "owner") {
-      return res.status(403).json({ 
-        success: false, 
-        message: "Unauthorized" 
-      });
+      return res.status(403).json({ success: false, message: "Unauthorized" });
     }
 
     const bookings = await Booking.find({ owner: req.user._id })
@@ -254,73 +221,88 @@ export const getOwnerBookings = async (req, res) => {
 };
 
 /* ================= CHANGE BOOKING STATUS ================= */
-/* ================= CHANGE BOOKING STATUS ================= */
 export const changeBookingStatus = async (req, res) => {
   try {
     const { bookingId, status } = req.body;
 
-    // Validate status
     const validStatuses = ['pending', 'confirmed', 'cancelled', 'completed'];
     if (!validStatuses.includes(status)) {
       return res.status(400).json({ 
         success: false, 
-        message: "Invalid status. Must be: pending, confirmed, cancelled, or completed" 
+        message: "Invalid status" 
       });
     }
 
-    const booking = await Booking.findById(bookingId);
+    const booking = await Booking.findById(bookingId)
+      .populate('car')
+      .populate('user', 'name email');
+
     if (!booking) {
-      return res.status(404).json({ 
-        success: false, 
-        message: "Booking not found" 
-      });
+      return res.status(404).json({ success: false, message: "Booking not found" });
     }
 
-    // Verify ownership
     if (booking.owner.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ 
-        success: false, 
-        message: "Unauthorized. You can only update your own car bookings." 
-      });
+      return res.status(403).json({ success: false, message: "Unauthorized" });
     }
 
     booking.status = status;
     await booking.save();
 
-    res.json({ 
-      success: true, 
-      message: `Booking ${status} successfully` 
+    // 🔥 REAL-TIME: Notify user
+    emitToUser(booking.user._id.toString(), 'booking-updated', {
+      booking,
+      status,
+      message: `Your booking has been ${status}`
     });
+
+    // 🔥 EMAIL: Send to user
+    if (status === 'confirmed') {
+      sendBookingConfirmedEmail(booking.user.email, {
+        userName: booking.user.name,
+        carName: `${booking.car.brand} ${booking.car.model}`,
+        pickupDate: booking.pickupDate,
+        returnDate: booking.returnDate,
+        price: booking.price,
+        carAddress: booking.car.address
+      }).catch(err => console.error('Email error:', err));
+    } else if (status === 'cancelled') {
+      sendBookingCancelledEmail(booking.user.email, {
+        userName: booking.user.name,
+        carName: `${booking.car.brand} ${booking.car.model}`,
+        pickupDate: booking.pickupDate,
+        returnDate: booking.returnDate
+      }).catch(err => console.error('Email error:', err));
+    }
+
+    res.json({ success: true, message: `Booking ${status} successfully` });
   } catch (error) {
     console.error("Change booking status error:", error);
-    res.status(500).json({ 
-      success: false, 
-      message: error.message 
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 };
+
 /* ================= CANCEL BOOKING ================= */
 export const cancelBooking = async (req, res) => {
   try {
     const { bookingId } = req.body;
 
-    const booking = await Booking.findById(bookingId);
+    const booking = await Booking.findById(bookingId).populate('owner', 'name email');
     if (!booking) {
-      return res.status(404).json({ 
-        success: false, 
-        message: "Booking not found" 
-      });
+      return res.status(404).json({ success: false, message: "Booking not found" });
     }
 
     if (booking.user.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ 
-        success: false, 
-        message: "Unauthorized" 
-      });
+      return res.status(403).json({ success: false, message: "Unauthorized" });
     }
 
     booking.status = "cancelled";
     await booking.save();
+
+    // 🔥 REAL-TIME: Notify owner
+    emitToUser(booking.owner._id.toString(), 'booking-cancelled-by-user', {
+      booking,
+      message: "User cancelled booking"
+    });
 
     res.json({ success: true, message: "Booking cancelled" });
   } catch (error) {

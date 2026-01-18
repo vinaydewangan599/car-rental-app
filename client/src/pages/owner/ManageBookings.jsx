@@ -233,13 +233,36 @@ import { useAppContext } from '../../context/AppContext';
 import toast from 'react-hot-toast';
 import { Loader2 } from 'lucide-react';
 import { assets } from '../../assets/assets';
+import { useSocket } from '../../context/SocketContext';
 
 
 const ManageBookings = () => {
-  const { axios, currency } = useAppContext();
+  const { axios, currency, user } = useAppContext();
   const [bookings, setBookings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState('all'); // all, pending, confirmed, cancelled, completed
+    const { socket } = useSocket();
+
+    // 🔥 LISTEN FOR REAL-TIME UPDATES
+  useEffect(() => {
+    if (!socket) return;
+
+    socket.on(`new-booking:${user._id}`, () => {
+      fetchBookings(); // Refresh bookings
+    });
+
+    socket.on(`booking-cancelled-by-user:${user._id}`, () => {
+      fetchBookings(); // Refresh bookings
+    });
+
+    return () => {
+      socket.off(`new-booking:${user._id}`);
+      socket.off(`booking-cancelled-by-user:${user._id}`);
+    };
+  }, [socket, user]);
+
+
+
 
   // Fetch owner bookings
   const fetchBookings = async () => {

@@ -225,11 +225,26 @@ import toast from 'react-hot-toast';
 import { Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { assets } from '../assets/assets';
+import { useSocket } from '../context/SocketContext'; 
 
 const MyBookings = () => {
-  const { axios, currency } = useAppContext();
+  const { axios, currency, user } = useAppContext();
   const [bookings, setBookings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+    const { socket } = useSocket();
+
+    // 🔥 LISTEN FOR REAL-TIME UPDATES
+  useEffect(() => {
+    if (!socket) return;
+
+    socket.on(`booking-updated:${user._id}`, () => {
+      fetchBookings(); // Refresh bookings
+    });
+
+    return () => {
+      socket.off(`booking-updated:${user._id}`);
+    };
+  }, [socket, user]);
 
   // Fetch user bookings
   const fetchBookings = async () => {

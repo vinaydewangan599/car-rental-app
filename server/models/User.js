@@ -19,17 +19,15 @@ const userSchema = new mongoose.Schema({
   },
   password: {
     type: String,
-    // 🔥 Password not required for Google users
     required: function() {
       return !this.googleId;
     },
     minlength: [8, "Password must be at least 8 characters"]
   },
   
-  // 🔥 NEW: Google OAuth fields
   googleId: {
     type: String,
-    sparse: true, // Unique but allows null
+    sparse: true,
     unique: true
   },
   authProvider: {
@@ -62,20 +60,20 @@ const userSchema = new mongoose.Schema({
   timestamps: true 
 });
 
-// Indexes
+// 🔥 FIX: Remove duplicate index declarations
+// Only declare indexes here, not with "index: true" in schema
 userSchema.index({ email: 1 });
 userSchema.index({ role: 1 });
 userSchema.index({ googleId: 1 }, { sparse: true });
 
 // Compare password method
 userSchema.methods.comparePassword = async function(candidatePassword) {
-  if (!this.password) return false; // Google users don't have password
+  if (!this.password) return false;
   return await bcrypt.compare(candidatePassword, this.password);
 };
 
 // Hash password before save
 userSchema.pre('save', async function(next) {
-  // Skip if Google user or password not modified
   if (this.authProvider === 'google' || !this.isModified('password')) {
     return next();
   }
